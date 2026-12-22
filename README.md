@@ -26,7 +26,7 @@ is the Chrome (MV3) manifest; the build fills in its version.
 
 ## Install
 
-### Firefox
+### Firefox (140+)
 
 Firefox release builds only accept signed extensions:
 
@@ -54,6 +54,7 @@ Then open the extension's options and add your instances.
   extension falls back to fetching through an open tab of that instance. If neither works, the
   suggestion row asks you to open the instance once.
 - The schema calls need read access to `sys_db_object` / `sys_dictionary`, which admins and devs have.
+- Nothing leaves your browser except requests to your own instances. See [PRIVACY.md](PRIVACY.md).
 
 ## Custom domains
 

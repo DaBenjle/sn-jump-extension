@@ -15,7 +15,9 @@ rm -rf dist
 mkdir -p dist/firefox dist/chrome
 
 cp "${COMMON[@]}" manifest.json dist/firefox/
+cp -r icons dist/firefox/ && rm dist/firefox/icons/icon.svg
 cp "${COMMON[@]}" page.js dist/chrome/
+cp -r icons dist/chrome/ && rm dist/chrome/icons/icon.svg
 jq --arg v "$VERSION" '{manifest_version, name, version: $v} + .' manifest.chrome.json \
   > dist/chrome/manifest.json
 
