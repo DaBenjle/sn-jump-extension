@@ -13,16 +13,34 @@ sn dev                                # instance home
 Completion: instance aliases → table names/labels → field names (with dot-walking through references)
 → operators once a field is complete. `Tab`/arrows pick a suggestion; `Alt+Enter` opens in a new tab.
 
+In Chrome/Chromium, typing `sn` then Space or Tab switches the address bar to "SN Jump" mode. Chrome
+shows fewer suggestion rows than Firefox does.
+
+## Build
+
+`./build.sh` (needs `jq` and `zip`) writes unpacked builds to `dist/firefox/` and `dist/chrome/`, plus
+a zip of each. Tagged releases on GitHub have both zips attached.
+
+`manifest.json` is the Firefox (MV2) manifest and the one place the version lives. `manifest.chrome.json`
+is the Chrome (MV3) manifest; the build fills in its version.
+
 ## Install
+
+### Firefox
 
 Firefox release builds only accept signed extensions:
 
 - Try it now: `about:debugging` → This Firefox → Load Temporary Add-on → pick `manifest.json` (gone after restart).
 - Keep it: sign it as an unlisted (self-distributed) add-on with your free AMO API keys:
-  `web-ext sign --channel=unlisted --api-key=... --api-secret=...`, then install the `.xpi`.
+  `web-ext sign --source-dir dist/firefox --channel=unlisted --api-key=... --api-secret=...`, then install the `.xpi`.
 - Or use Developer Edition / Nightly with `xpinstall.signatures.required = false`.
 
-Then open the add-on's Preferences and set your aliases.
+### Chrome / Chromium (111+)
+
+`chrome://extensions` → turn on Developer mode → Load unpacked → pick `dist/chrome/` (or an unzipped
+`sn-jump-chrome.zip` from a release). It stays installed across restarts.
+
+Then open the extension's options and set your aliases.
 
 ## How schema data is fetched
 
@@ -31,24 +49,18 @@ Then open the add-on's Preferences and set your aliases.
 - Cached in `storage.local`; served stale-while-revalidate after `ttlHours`. If a dot-walk hits an
   unknown field and the schema is >10 min old, it re-fetches that table immediately.
 - Auth reuses your browser session. ServiceNow wants the `g_ck` token alongside the cookie for REST, so
-  a content script grabs it whenever you have that instance open. If there's no token yet, the
+  a content script grabs it whenever you have that instance open (in Chrome, with help from `page.js`,
+  which runs in the page's own context where `g_ck` lives). If there's no token yet, the
   extension falls back to fetching through an open tab of that instance. If neither works, the
   suggestion row asks you to open the instance once.
 - The schema calls need read access to `sys_db_object` / `sys_dictionary`, which admins and devs have.
 
 ## Custom domains
 
-If an instance lives on its own domain (e.g. `servicenow.myuni.edu`), add it to `permissions`,
-`content_scripts.matches` in `manifest.json` and the `onAuthRequired` URL filter in `background.js`, then
-alias it with the full host.
+If an instance lives on its own domain (e.g. `servicenow.example.com`), add it to:
 
-## Tridactyl
+- `manifest.json`: `permissions` and `content_scripts.matches`
+- `manifest.chrome.json`: `host_permissions` and the `matches` of **both** `content_scripts` entries
+- `background.js`: the `onAuthRequired` URL filter
 
-There's no way to plug custom completion into Tridactyl's command line, so completion goes through the
-address bar. To reuse aliases from Tridactyl without completion:
-
-```
-command snj jsb -d@ browser.runtime.sendMessage("sn-jump@local", {type: "open", text: JS_ARGS.filter(Boolean).join(" "), disposition: "newForegroundTab"}) @
-```
-
-`:snj dev incident active=true`
+then alias it with the full host.

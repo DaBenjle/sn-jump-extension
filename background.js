@@ -1,5 +1,11 @@
-/* global SNLib */
+/* global SNLib, importScripts */
 'use strict';
+
+// Firefox: MV2 background page, `browser.*`, lib.js loaded by the manifest.
+// Chrome:  MV3 service worker, `chrome.*` (promise-based), lib.js loaded here.
+if (typeof browser === 'undefined') globalThis.browser = chrome;
+if (typeof SNLib === 'undefined') importScripts('lib.js');
+const IS_FIREFOX = typeof browser.runtime.getBrowserInfo === 'function';
 
 const {
   parseInput, resolveHost, splitLastTerm, isFieldPath,
@@ -35,21 +41,45 @@ browser.storage.onChanged.addListener((changes) => {
 // ServiceNow wants X-UserToken (g_ck) alongside the session cookie for REST
 // calls. content.js reports it whenever you have an instance open.
 
+// Chrome kills the idle service worker, so tokens are mirrored to
+// storage.session (in memory only, gone when the browser closes).
 const tokens = new Map(); // host -> g_ck
+const session = browser.storage.session;
 
-browser.runtime.onMessage.addListener((msg, sender) => {
+async function getToken(host) {
+  if (!tokens.has(host) && session) {
+    const key = `token:${host}`;
+    const stored = (await session.get(key))[key];
+    if (stored) tokens.set(host, stored);
+  }
+  return tokens.get(host);
+}
+
+function setToken(host, token) {
+  if (tokens.get(host) === token) return;
+  tokens.set(host, token);
+  if (session) session.set({ [`token:${host}`]: token }).catch(() => {});
+}
+
+// sendResponse + `return true` instead of returning a promise: Chrome only
+// supports the former.
+browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === 'sn-token' && msg.token && sender.url) {
-    tokens.set(new URL(sender.url).host, msg.token);
-    return;
+    setToken(new URL(sender.url).host, msg.token);
+    return false;
   }
   if (msg && msg.type === 'clear-cache') {
     mem.clear();
-    return browser.storage.local.get(null).then((all) =>
-      browser.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('cache:'))));
+    browser.storage.local.get(null)
+      .then((all) => browser.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('cache:'))))
+      .finally(() => sendResponse());
+    return true;
   }
+  return false;
 });
 
 // Never let a background REST call pop a Basic-auth dialog.
+// (Chrome needs the webRequestAuthProvider permission for this.)
 browser.webRequest.onAuthRequired.addListener(
   (details) => (details.tabId === -1 ? { cancel: true } : {}),
   { urls: ['*://*.service-now.com/*'] },
@@ -62,7 +92,7 @@ class NeedsLogin extends Error {
 
 /** GET a JSON path on an instance: direct first, then through an open tab. */
 async function snGet(host, path) {
-  const tok = tokens.get(host);
+  const tok = await getToken(host);
   try {
     const res = await fetch(`https://${host}${path}`, {
       credentials: 'include',
@@ -217,8 +247,14 @@ async function findField(host, table, element) {
 
 // -------------------------------------------------------------- omnibox ---
 
+// Chrome parses descriptions as XML, so `<`, `>` and `&` (operators, URLs)
+// must be escaped. Firefox shows them as plain text.
+const xmlEsc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const desc = IS_FIREFOX ? (t) => t : xmlEsc;
+const setDefault = (text) => browser.omnibox.setDefaultSuggestion({ description: desc(text) });
+
 const USAGE = 'sn <instance> <table> [encoded query | INC0012345 | sys_id]';
-browser.omnibox.setDefaultSuggestion({ description: USAGE });
+setDefault(USAGE);
 
 async function complete(p, host, cfg) {
   const max = cfg.maxSuggestions;
@@ -275,17 +311,15 @@ browser.omnibox.onInputChanged.addListener(async (text, suggest) => {
   const p = parseInput(text);
   const host = resolveHost(p.inst, cfg);
   const url = buildUrl(host, p.table, p.query, cfg);
-  browser.omnibox.setDefaultSuggestion({ description: url ? `Open ${url}` : USAGE });
+  setDefault(url ? `Open ${url}` : USAGE);
 
   try {
     const results = await complete(p, host, cfg);
-    if (mine === seq) suggest(results);
+    if (mine === seq) suggest(results.map((r) => ({ ...r, description: desc(r.description) })));
   } catch (e) {
     if (mine !== seq) return;
     if (e instanceof NeedsLogin) {
-      browser.omnibox.setDefaultSuggestion({
-        description: `${url ? `Open ${url}  ·  ` : ''}no completions: open & log in to ${e.host} once so I can read its schema`,
-      });
+      setDefault(`${url ? `Open ${url}  ·  ` : ''}no completions: open & log in to ${e.host} once so I can read its schema`);
     } else {
       console.error(e);
     }
@@ -309,8 +343,10 @@ async function openText(text, disposition = 'currentTab') {
 browser.omnibox.onInputEntered.addListener((text, disposition) => openText(text, disposition));
 
 // Lets other extensions (e.g. a Tridactyl :command) reuse aliases + URL building.
-browser.runtime.onMessageExternal.addListener((msg) => {
+browser.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === 'open' && typeof msg.text === 'string') {
-    return openText(msg.text, msg.disposition);
+    openText(msg.text, msg.disposition).finally(() => sendResponse());
+    return true;
   }
+  return false;
 });

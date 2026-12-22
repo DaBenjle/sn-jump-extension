@@ -30,12 +30,10 @@ jobs:
             exit 1
           fi
 
-      - name: Zip extension
+      - name: Build Firefox and Chrome zips
         run: |
-          mkdir -p dist
-          zip -r -X "dist/sn-jump-${{ steps.meta.outputs.version }}.zip" . \
-            -x '.*' -x '.*/*' -x 'dist/*' -x 'README.md'
-          unzip -l dist/*.zip
+          ./build.sh
+          for z in dist/*.zip; do unzip -l "$z"; done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -56,14 +54,15 @@ jobs:
           name: sn-jump-${{ needs.build.outputs.version }}
           path: dist
 
-      # Fixed asset name so .../releases/latest/download/sn-jump.zip always works.
+      # Fixed asset names so .../releases/latest/download/sn-jump-<browser>.zip always works.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          cp "dist/sn-jump-$VERSION.zip" sn-jump.zip
-          gh release create "$GITHUB_REF_NAME" sn-jump.zip \
+          cp "dist/sn-jump-firefox-$VERSION.zip" sn-jump-firefox.zip
+          cp "dist/sn-jump-chrome-$VERSION.zip" sn-jump-chrome.zip
+          gh release create "$GITHUB_REF_NAME" sn-jump-firefox.zip sn-jump-chrome.zip \
             --repo "$GITHUB_REPOSITORY" \
             --title "SN Jump $VERSION" \
             --generate-notes

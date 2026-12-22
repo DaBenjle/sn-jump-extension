@@ -1,10 +1,12 @@
 'use strict';
 
+if (typeof browser === 'undefined') globalThis.browser = chrome;
+
 const EXAMPLE = {
   aliases: {
-    dev: 'myuni-dev',
-    test: 'myuni-test',
-    prod: 'myuni',
+    dev: 'acme-dev',
+    test: 'acme-test',
+    prod: 'acme',
   },
   defaultDomain: 'service-now.com',
   urlStyle: 'classic',
