@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>SN Jump options</title>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    textarea { width: 100%; height: 18rem; font: 13px ui-monospace, monospace; }
+    button { margin-right: .5rem; }
+    #status { margin-left: .5rem; color: #4a7; }
+    #err { color: #c33; white-space: pre-wrap; }
+    table { border-collapse: collapse; margin-top: .5rem; }
+    td, th { padding: 2px 10px; text-align: left; border-bottom: 1px solid #ddd; }
+  </style>
+</head>
+<body>
+  <h1>SN Jump</h1>
+  <p>Config (JSON). <code>aliases</code> map a short name to an instance; bare names get
+     <code>defaultDomain</code> appended. <code>urlStyle</code>: <code>"classic"</code> or <code>"polaris"</code>.</p>
+  <textarea id="cfg" spellcheck="false"></textarea>
+  <p><button id="save">Save</button><button id="clear">Clear schema cache</button><span id="status"></span></p>
+  <div id="err"></div>
+  <h2>Cached instances</h2>
+  <table id="cache"><thead><tr><th>Host</th><th>Tables</th><th>Schemas</th><th>Table list age</th></tr></thead><tbody></tbody></table>
+  <script src="options.js"></script>
+</body>
+</html>
