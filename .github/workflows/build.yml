@@ -3,6 +3,7 @@ name: Build extension
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
 
@@ -12,12 +13,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Read version from manifest
         id: meta
         run: echo "version=$(jq -r .version manifest.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Check tag matches manifest version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v${{ steps.meta.outputs.version }}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json version ${{ steps.meta.outputs.version }} (expected v${{ steps.meta.outputs.version }})"
+            exit 1
+          fi
 
       - name: Zip extension
         run: |
@@ -32,3 +43,27 @@ jobs:
           name: sn-jump-${{ steps.meta.outputs.version }}
           path: dist/*.zip
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sn-jump-${{ needs.build.outputs.version }}
+          path: dist
+
+      # Fixed asset name so .../releases/latest/download/sn-jump.zip always works.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cp "dist/sn-jump-$VERSION.zip" sn-jump.zip
+          gh release create "$GITHUB_REF_NAME" sn-jump.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "SN Jump $VERSION" \
+            --generate-notes
