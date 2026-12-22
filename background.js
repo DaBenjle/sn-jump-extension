@@ -8,22 +8,12 @@ if (typeof SNLib === 'undefined') importScripts('lib.js');
 const IS_FIREFOX = typeof browser.runtime.getBrowserInfo === 'function';
 
 const {
+  DEFAULT_CONFIG, isBuiltinHost,
   parseInput, resolveHost, splitLastTerm, isFieldPath,
   operatorsFor, rank, tableChain, buildUrl,
 } = SNLib;
 
 // ---------------------------------------------------------------- config ---
-
-const DEFAULT_CONFIG = {
-  // short name -> instance. Bare names get ".service-now.com" appended.
-  aliases: {},
-  defaultDomain: 'service-now.com',
-  // "classic" -> /incident_list.do?...   "polaris" -> /now/nav/ui/classic/params/target/...
-  urlStyle: 'classic',
-  // How long cached table lists / schemas are trusted before a background refresh.
-  ttlHours: 168,
-  maxSuggestions: 10,
-};
 
 let configCache = null;
 async function getConfig() {
@@ -80,11 +70,69 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 // Never let a background REST call pop a Basic-auth dialog.
 // (Chrome needs the webRequestAuthProvider permission for this.)
+// <all_urls> only ever matches hosts we have access to: *.service-now.com plus
+// custom domains granted on the options page.
 browser.webRequest.onAuthRequired.addListener(
   (details) => (details.tabId === -1 ? { cancel: true } : {}),
-  { urls: ['*://*.service-now.com/*'] },
+  { urls: ['<all_urls>'] },
   ['blocking'],
 );
+
+// ------------------------------------------------------- custom domains ---
+// The manifests cover *.service-now.com. For any other host the options page
+// requests an optional host permission; here we attach the content scripts to
+// whatever has been granted. Pages already open on a newly granted host pick
+// them up on their next load.
+
+async function customOrigins() {
+  const { origins = [] } = await browser.permissions.getAll();
+  // Keep exact-host patterns ("*://servicenow.example.com/*") only.
+  return origins.filter((o) => {
+    const m = /^\*:\/\/([^/*]+)\/\*$/.exec(o);
+    return m && !isBuiltinHost(m[1]);
+  }).sort();
+}
+
+let ffRegistration = null; // Firefox: contentScripts.register handle (not persistent)
+const CUSTOM_IDS = ['custom-content', 'custom-page'];
+
+async function syncContentScripts() {
+  const origins = await customOrigins();
+
+  if (IS_FIREFOX) {
+    if (ffRegistration) { await ffRegistration.unregister(); ffRegistration = null; }
+    if (origins.length) {
+      ffRegistration = await browser.contentScripts.register({
+        matches: origins, js: [{ file: 'content.js' }], allFrames: true, runAt: 'document_idle',
+      });
+    }
+    return;
+  }
+
+  // Chrome: registrations persist, so only touch them when the set changed.
+  const existing = await browser.scripting.getRegisteredContentScripts({ ids: CUSTOM_IDS });
+  const unchanged = origins.length
+    ? existing.length === 2 && existing.every((s) => [...s.matches].sort().join() === origins.join())
+    : existing.length === 0;
+  if (unchanged) return;
+  if (existing.length) await browser.scripting.unregisterContentScripts({ ids: existing.map((s) => s.id) });
+  if (origins.length) {
+    const common = { matches: origins, allFrames: true, runAt: 'document_idle' };
+    await browser.scripting.registerContentScripts([
+      { id: 'custom-content', js: ['content.js'], ...common },
+      { id: 'custom-page', js: ['page.js'], world: 'MAIN', ...common },
+    ]);
+  }
+}
+
+let syncing = Promise.resolve();
+const resync = () => {
+  syncing = syncing.then(syncContentScripts).catch((e) => console.error('content script sync failed', e));
+  return syncing;
+};
+browser.permissions.onAdded.addListener(resync);
+browser.permissions.onRemoved.addListener(resync);
+resync();
 
 class NeedsLogin extends Error {
   constructor(host) { super(`No usable session for ${host}`); this.host = host; }

@@ -40,7 +40,7 @@ Firefox release builds only accept signed extensions:
 `chrome://extensions` → turn on Developer mode → Load unpacked → pick `dist/chrome/` (or an unzipped
 `sn-jump-chrome.zip` from a release). It stays installed across restarts.
 
-Then open the extension's options and set your aliases.
+Then open the extension's options and add your instances.
 
 ## How schema data is fetched
 
@@ -57,10 +57,7 @@ Then open the extension's options and set your aliases.
 
 ## Custom domains
 
-If an instance lives on its own domain (e.g. `servicenow.example.com`), add it to:
-
-- `manifest.json`: `permissions` and `content_scripts.matches`
-- `manifest.chrome.json`: `host_permissions` and the `matches` of **both** `content_scripts` entries
-- `background.js`: the `onAuthRequired` URL filter
-
-then alias it with the full host.
+If an instance lives on its own domain (e.g. `servicenow.example.com`), add it on the options page
+with the full host. When you save, the browser asks for access to that domain. Completion needs that
+access, but opening links doesn't. Reload any tabs already open on it afterward. Access to a domain no
+alias uses anymore is given back on the next save.

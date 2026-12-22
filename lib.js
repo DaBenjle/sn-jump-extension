@@ -1,9 +1,33 @@
 /*
- * Pure helpers: no browser APIs. Loaded by background.js, and require()-able
- * from node for tests.
+ * Pure helpers: no browser APIs. Loaded by background.js and the options page,
+ * and require()-able from node for tests.
  */
 (function (root) {
   'use strict';
+
+  const DEFAULT_CONFIG = {
+    // short name -> instance. Bare names get "." + defaultDomain appended.
+    aliases: {},
+    defaultDomain: 'service-now.com',
+    // "classic" -> /incident_list.do?...   "polaris" -> /now/nav/ui/classic/params/target/...
+    urlStyle: 'classic',
+    // How long cached table lists / schemas are trusted before a background refresh.
+    ttlHours: 168,
+    maxSuggestions: 10,
+  };
+
+  // Hosts the manifest always has access to. Anything else is a "custom
+  // domain" that needs an optional host permission granted at runtime.
+  const BUILTIN_SUFFIX = '.service-now.com';
+  const isBuiltinHost = (host) => host.endsWith(BUILTIN_SUFFIX);
+  const originPattern = (host) => `*://${host}/*`;
+
+  /** Whatever the user pasted ("https://x.example.com/now/nav/...", "X.example.com ") -> "x.example.com". */
+  function normalizeHost(input) {
+    return input.trim().toLowerCase()
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+      .replace(/[/?#].*$/, '');
+  }
 
   // Prefixes that can start a term after "^" in an encoded query.
   // Order matters: longest first.
@@ -140,6 +164,7 @@
   }
 
   const api = {
+    DEFAULT_CONFIG, isBuiltinHost, originPattern, normalizeHost,
     parseInput, normalizeTable, resolveHost, splitLastTerm, isFieldPath,
     typeClass, operatorsFor, rank, tableChain, buildUrl,
   };
