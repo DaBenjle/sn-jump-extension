@@ -8,10 +8,18 @@ sn prod sc_req_item caller_id.department.name=IT
 sn test incident INC0012345           # opens the record form
 sn test sys_user 6816f79cc0a8016401c5a33be04be441   # opens by sys_id
 sn dev                                # instance home
+sn dev incident active=true !         # opens the first (newest) matching record's form
+sn dev incident!                      # newest incident
 ```
 
+Lists and the first-record `!` are sorted by **Default sort** (options page; `ORDERBYDESCsys_created_on`
+out of the box) unless your query has its own `ORDERBY`/`ORDERBYDESC`. Clear it to keep each list's
+own sort. `!` opens `<table>.do?sysparm_query=…`, which loads the first match, or an empty new-record
+form if nothing matches.
+
 Completion: instance aliases → table names/labels → field names (with dot-walking through references)
-→ operators once a field is complete. `Tab`/arrows pick a suggestion; `Alt+Enter` opens in a new tab.
+→ operators once a field is complete. Typing `^O…` offers `ORDERBY` / `ORDERBYDESC`, followed by field
+names. `Tab`/arrows pick a suggestion; `Alt+Enter` opens in a new tab.
 
 In Chrome/Chromium, typing `sn` then Space or Tab switches the address bar to "SN Jump" mode. Chrome
 shows fewer suggestion rows than Firefox does.

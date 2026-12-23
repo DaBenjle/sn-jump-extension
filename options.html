@@ -146,6 +146,14 @@
           <label for="maxSuggestions">Max suggestions</label>
           <input type="number" id="maxSuggestions" min="1" max="50" step="1">
         </div>
+        <div style="grid-column: 1 / -1">
+          <label for="defaultSort">Default sort</label>
+          <input type="text" id="defaultSort" placeholder="ORDERBYDESCsys_created_on">
+          <div class="field-help">
+            Added to queries that have no <code>ORDERBY</code> of their own, so it also decides which
+            record a trailing <code>!</code> opens. Leave empty to keep each list's own sort.
+          </div>
+        </div>
       </div>
     </div>
 

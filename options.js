@@ -3,7 +3,7 @@
 
 if (typeof browser === 'undefined') globalThis.browser = chrome;
 
-const { DEFAULT_CONFIG, isBuiltinHost, originPattern, normalizeHost, resolveHost } = SNLib;
+const { DEFAULT_CONFIG, isBuiltinHost, isValidSort, originPattern, normalizeHost, resolveHost } = SNLib;
 
 const $ = (id) => document.getElementById(id);
 const instanceList = $('instanceList');
@@ -137,6 +137,7 @@ async function load() {
   $('urlStyle').value = config.urlStyle;
   $('ttlHours').value = config.ttlHours;
   $('maxSuggestions').value = config.maxSuggestions;
+  $('defaultSort').value = config.defaultSort;
   await refreshGranted();
   renderInstances();
   await renderCache();
@@ -172,7 +173,14 @@ function collect() {
     bad($('maxSuggestions'), 'Max suggestions must be a whole number from 1 to 50.');
   }
 
-  const config = { aliases, defaultDomain: dd, urlStyle: $('urlStyle').value, ttlHours, maxSuggestions };
+  const defaultSort = $('defaultSort').value.trim().replace(/^\^+|\^+$/g, '');
+  if (defaultSort && !isValidSort(defaultSort)) {
+    bad($('defaultSort'), 'Default sort must look like ORDERBYDESCsys_created_on (several joined with ^), or be empty.');
+  }
+
+  const config = {
+    aliases, defaultDomain: dd, urlStyle: $('urlStyle').value, ttlHours, maxSuggestions, defaultSort,
+  };
   return { config, errors };
 }
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "SN Jump",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Address-bar query builder for ServiceNow lists, with per-instance schema completion.",
   "browser_specific_settings": {
     "gecko": {

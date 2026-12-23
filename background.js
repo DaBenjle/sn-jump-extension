@@ -8,7 +8,7 @@ if (typeof SNLib === 'undefined') importScripts('lib.js');
 const IS_FIREFOX = typeof browser.runtime.getBrowserInfo === 'function';
 
 const {
-  DEFAULT_CONFIG, isBuiltinHost,
+  DEFAULT_CONFIG, SORT_KEYWORDS, isBuiltinHost,
   parseInput, resolveHost, splitLastTerm, isFieldPath,
   operatorsFor, rank, tableChain, buildUrl,
 } = SNLib;
@@ -301,7 +301,7 @@ const xmlEsc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/
 const desc = IS_FIREFOX ? (t) => t : xmlEsc;
 const setDefault = (text) => browser.omnibox.setDefaultSuggestion({ description: desc(text) });
 
-const USAGE = 'sn <instance> <table> [encoded query | INC0012345 | sys_id]';
+const USAGE = 'sn <instance> <table> [encoded query | INC0012345 | sys_id] [! = open first match]';
 setDefault(USAGE);
 
 async function complete(p, host, cfg) {
@@ -318,10 +318,26 @@ async function complete(p, host, cfg) {
       .map((t) => ({ content: `${p.inst} ${t.n} `, description: `${t.n}  —  ${t.l}` }));
   }
 
+  // A trailing "!" means the query is done.
+  if (p.first) return [];
+
   // stage === 'query': complete the field path in the last term.
+  const out = [];
+  const rawTerm = p.query.slice(p.query.lastIndexOf('^') + 1);
+  const rawHead = p.query.slice(0, p.query.length - rawTerm.length);
+  if (/^[A-Z]+$/.test(rawTerm)) {
+    for (const { kw, desc: d } of SORT_KEYWORDS) {
+      if (kw !== rawTerm && kw.startsWith(rawTerm)) {
+        out.push({ content: `${p.inst} ${p.table} ${rawHead}${kw}`, description: `${kw}<field>  —  ${d}` });
+      }
+    }
+  }
+
   const { head, term } = splitLastTerm(p.query);
-  if (!isFieldPath(term)) return [];
+  if (!isFieldPath(term)) return out.slice(0, max);
   const base = `${p.inst} ${p.table} ${head}`;
+  // ORDERBY / GROUPBY take a bare field: no operators after it.
+  const wantsOps = !/(ORDERBY|ORDERBYDESC|GROUPBY)$/.test(head);
 
   // Walk dot-walked references: caller_id.department.na|
   const segs = term.split('.');
@@ -335,9 +351,8 @@ async function complete(p, host, cfg) {
   const prefix = segs.length ? `${segs.join('.')}.` : '';
   const { fields } = await getSchema(host, table);
 
-  const out = [];
   const exact = fields.find((f) => f.e === last);
-  if (exact) {
+  if (exact && wantsOps) {
     for (const op of operatorsFor(exact)) {
       out.push({ content: base + prefix + last + op, description: `${prefix}${last}${op}` });
     }
@@ -358,8 +373,8 @@ browser.omnibox.onInputChanged.addListener(async (text, suggest) => {
   const cfg = await getConfig();
   const p = parseInput(text);
   const host = resolveHost(p.inst, cfg);
-  const url = buildUrl(host, p.table, p.query, cfg);
-  setDefault(url ? `Open ${url}` : USAGE);
+  const url = buildUrl(host, p.table, p.query, cfg, { first: p.first });
+  setDefault(url ? `Open ${p.first ? 'first match ' : ''}${url}` : USAGE);
 
   try {
     const results = await complete(p, host, cfg);
@@ -379,7 +394,7 @@ async function openText(text, disposition = 'currentTab') {
   const cfg = await getConfig();
   const p = parseInput(text);
   const host = resolveHost(p.inst, cfg);
-  const url = buildUrl(host, p.table, p.query, cfg);
+  const url = buildUrl(host, p.table, p.query, cfg, { first: p.first });
   if (!url) return;
   if (disposition === 'newForegroundTab') await browser.tabs.create({ url });
   else if (disposition === 'newBackgroundTab') await browser.tabs.create({ url, active: false });
